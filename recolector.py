@@ -15,8 +15,9 @@ def fiable_en_humanos(r):
     tipos = {t.lower() for t in r.get("pubTypeList", {}).get("pubType", [])}
     return "Humans" in mesh and bool(tipos & set(DISENOS)) and "retracted publication" not in tipos
 
-def pedir(url):
-    for intento in range(5):
+def pedir(url, intentos=5):
+    motivo = ""
+    for intento in range(intentos):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "recolector-fuerza/1.0"})
             with urllib.request.urlopen(req, timeout=60) as r:
@@ -26,10 +27,32 @@ def pedir(url):
                 return None
             if e.code != 429 and e.code < 500:
                 raise
-        except (urllib.error.URLError, TimeoutError, ConnectionError):
-            pass
-        time.sleep(2 ** intento)
-    raise RuntimeError(f"Sin respuesta: {url}")
+            motivo = f"HTTP {e.code}"
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            motivo = str(e)
+        if intento < intentos - 1:
+            time.sleep(2 ** intento)
+    raise RuntimeError(f"Sin respuesta ({motivo}): {url}")
+
+NCBI = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
+
+def obtener_texto(pmcid):
+    """Prueba Europe PMC y, si falla o no trae texto, PubMed Central (NCBI)."""
+    fuentes = (f"{API}/{pmcid}/fullTextXML",
+               f"{NCBI}?db=pmc&id={pmcid.removeprefix('PMC')}&tool=recolector-fuerza")
+    errores = []
+    for url in fuentes:
+        time.sleep(0.4)  # NCBI admite 3 peticiones por segundo sin clave
+        try:
+            xml = pedir(url, intentos=2)
+            texto = texto_plano(xml) if xml else ""
+            if texto:
+                return texto
+        except (ET.ParseError, RuntimeError, urllib.error.HTTPError) as e:
+            errores.append(str(e))
+    if errores:
+        print(f"  omitido {pmcid}: " + " / ".join(errores))
+    return ""
 
 def buscar(consulta):
     cursor = "*"
@@ -119,12 +142,7 @@ def main():
         db.commit()
         if db.execute("SELECT 1 FROM estudios WHERE pmcid=?", (pmcid,)).fetchone():
             return 0
-        try:
-            xml = pedir(f"{API}/{pmcid}/fullTextXML")
-            texto = texto_plano(xml) if xml else ""
-        except (ET.ParseError, RuntimeError, urllib.error.HTTPError) as e:
-            print(f"  omitido {pmcid}: {e}")
-            return 0
+        texto = obtener_texto(pmcid)
         if not texto:
             return 0
         archivo = DATOS / "textos" / f"{pmcid}.txt.gz"
@@ -137,7 +155,6 @@ def main():
             r.get("license"), r.get("citedByCount", 0), r.get("abstractText"),
             archivo.as_posix()))
         db.commit()
-        time.sleep(0.2)
         return 1
 
     # Un artículo de cada tema por turno, para repartir el tiempo
