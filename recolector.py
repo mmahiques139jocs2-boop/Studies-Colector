@@ -131,7 +131,9 @@ def main():
 
     def recorrer_tema(tema, q):
         consulta = f"(TITLE:({q}) OR ABSTRACT:({q})) AND OPEN_ACCESS:Y AND IN_EPMC:Y"
-        if tema != "historia":
+        if tema == "historia":  # solo el título: en el resumen entra "historia clínica"
+            consulta = f"TITLE:({q}) AND OPEN_ACCESS:Y AND IN_EPMC:Y"
+        else:
             diseno = " OR ".join(f'PUB_TYPE:"{d}"' for d in DISENOS)
             consulta += f' AND ({diseno}) NOT PUB_TYPE:"retracted publication"'
             consulta += f" AND (TITLE:({FOCO}) OR ABSTRACT:({FOCO}))"

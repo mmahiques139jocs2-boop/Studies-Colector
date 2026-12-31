@@ -13,5 +13,5 @@
  "nutricion_metabolismo": "(nutrition OR protein OR creatine OR metabolism) AND (\"resistance training\" OR athletes)",
  "medicina_rehabilitacion": "\"sports medicine\" OR (rehabilitation AND \"sports injury\")",
  "lesiones": "(\"sports injuries\" OR \"musculoskeletal injury\") AND (prevention OR treatment)",
- "historia": "\"history of strength training\" OR \"history of weightlifting\" OR \"history of physical training\" OR \"history of exercise\" OR \"physical culture\" OR strongman OR strongmen"
+ "historia": "((history OR historical) AND (weightlifting OR \"strength training\" OR \"resistance training\" OR \"physical training\" OR \"physical culture\" OR \"physical education\" OR gymnastics)) OR strongman OR strongmen"
 }
