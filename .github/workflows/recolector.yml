@@ -1,1 +1,35 @@
+name: Recolector
 
+on:
+  workflow_dispatch:
+    inputs:
+      minutos:
+        description: "Minutos de descarga (máximo 330)"
+        type: number
+        default: 60
+
+jobs:
+  recoger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Recuperar lo descargado antes
+        uses: actions/cache@v6
+        with:
+          path: datos
+          key: datos-${{ github.run_id }}
+          restore-keys: datos-
+      - name: Recolectar
+        env:
+          MINUTOS: ${{ inputs.minutos }}
+        run: |
+          python recolector.py --minutos "$(( MINUTOS > 330 ? 330 : MINUTOS ))"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: datos
+          path: datos
+          retention-days: 14
