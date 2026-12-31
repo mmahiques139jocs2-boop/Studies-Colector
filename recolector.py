@@ -9,6 +9,11 @@ API = "https://www.ebi.ac.uk/europepmc/webservices/rest"
 DATOS = Path("datos")
 DISENOS = ("meta-analysis", "systematic review", "randomized controlled trial")
 
+# El título o el resumen debe tratar además de fuerza, músculo o deporte
+FOCO = ('"muscle strength" OR "muscular strength" OR "strength training" OR "resistance training" OR '
+        '"resistance exercise" OR hypertrophy OR "muscle power" OR athletes OR sport OR sports OR players OR '
+        '"bench press" OR squat OR weightlifting OR "anterior cruciate ligament"')
+
 def fiable_en_humanos(r):
     """Descriptor MeSH 'Humans', diseño fuerte y sin retractar."""
     mesh = {m.get("descriptorName") for m in r.get("meshHeadingList", {}).get("meshHeading", [])}
@@ -78,6 +83,8 @@ def tabla(t):
 
 def texto_plano(xml):
     raiz = ET.fromstring(xml)
+    for salto in raiz.iter("break"):  # sin esto, "12<break/>12" queda "1212"
+        salto.tail = " / " + (salto.tail or "")
     cuerpo = raiz.find(".//body")
     if cuerpo is None:
         return ""
@@ -127,6 +134,7 @@ def main():
         if tema != "historia":
             diseno = " OR ".join(f'PUB_TYPE:"{d}"' for d in DISENOS)
             consulta += f' AND ({diseno}) NOT PUB_TYPE:"retracted publication"'
+            consulta += f" AND (TITLE:({FOCO}) OR ABSTRACT:({FOCO}))"
         for total, resultados in buscar(consulta):
             if args.contar:
                 print(f"{tema}: {total}")
