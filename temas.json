@@ -1,5 +1,5 @@
 {
- "anatomia_fisiologia": "\"human anatomy\" OR \"exercise physiology\"",
+ "anatomia_fisiologia": "\"human anatomy\" OR \"functional anatomy\" OR \"muscle anatomy\" OR \"muscle architecture\" OR \"exercise physiology\" OR \"fiber type\" OR \"fibre type\"",
  "biomecanica": "biomechanics AND (movement OR exercise OR \"resistance training\")",
  "musculo": "\"skeletal muscle\" AND (exercise OR training OR strength)",
  "tendon_ligamento": "(tendon OR ligament OR \"connective tissue\") AND (loading OR exercise OR training)",
@@ -12,6 +12,6 @@
  "fatiga_recuperacion": "(fatigue OR recovery) AND (exercise OR training)",
  "nutricion_metabolismo": "(nutrition OR protein OR creatine OR metabolism) AND (\"resistance training\" OR athletes)",
  "medicina_rehabilitacion": "\"sports medicine\" OR (rehabilitation AND \"sports injury\")",
- "lesiones": "(\"sports injuries\" OR \"musculoskeletal injury\") AND (prevention OR treatment)",
+ "lesiones": "\"sports injuries\" OR \"sports injury\" OR \"musculoskeletal injuries\" OR \"muscle injury\" OR \"tendon injury\" OR \"ligament injury\" OR tendinopathy OR \"hamstring injury\" OR \"anterior cruciate ligament\" OR \"injury prevention\"",
  "historia": "((history OR historical) AND (weightlifting OR \"strength training\" OR \"resistance training\" OR \"physical training\" OR \"physical culture\" OR \"physical education\" OR gymnastics)) OR strongman OR strongmen"
 }

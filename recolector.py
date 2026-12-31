@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Descarga estudios de acceso abierto de Europe PMC. Solo usa la librería estándar."""
-import argparse, gzip, json, sqlite3, time
+import argparse, gzip, json, re, sqlite3, time
 import urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -13,6 +13,25 @@ DISENOS = ("meta-analysis", "systematic review", "randomized controlled trial")
 FOCO = ('"muscle strength" OR "muscular strength" OR "strength training" OR "resistance training" OR '
         '"resistance exercise" OR hypertrophy OR "muscle power" OR athletes OR sport OR sports OR players OR '
         '"bench press" OR squat OR weightlifting OR "anterior cruciate ligament"')
+
+# No se descarta "training protocols": solo estudios sin resultados y erratas
+SIN_RESULTADOS = re.compile(
+    r"(study|trial|review|research|analysis)\s+protocol|protocol\s+(for|of)\s+(a|an|the)\s.*(trial|study|review)|"
+    r"[:.\u2014-]\s*(a\s+)?protocol\b|^protocol\b|^(correction|corrigendum|erratum)\b", re.I)
+
+def sin_resultados(titulo, tipos):
+    return bool(SIN_RESULTADOS.search(titulo or "")) or "protocol" in (tipos or "").lower()
+
+def limpiar(db):
+    """Borra protocolos y erratas descargados en ejecuciones anteriores."""
+    fuera = [(p, a) for p, t, tp, a in db.execute("SELECT pmcid, titulo, tipo, archivo FROM estudios")
+             if sin_resultados(t, tp)]
+    for pmcid, archivo in fuera:
+        Path(archivo).unlink(missing_ok=True)
+        db.execute("DELETE FROM estudios WHERE pmcid=?", (pmcid,))
+        db.execute("DELETE FROM temas WHERE pmcid=?", (pmcid,))
+    db.commit()
+    print(f"{len(fuera)} protocolos o erratas eliminados")
 
 def fiable_en_humanos(r):
     """Descriptor MeSH 'Humans', diseño fuerte y sin retractar."""
@@ -128,6 +147,7 @@ def main():
       CREATE TABLE IF NOT EXISTS estudios(pmcid TEXT PRIMARY KEY, doi TEXT, titulo TEXT,
         anio TEXT, revista TEXT, tipo TEXT, licencia TEXT, citas INTEGER, resumen TEXT, archivo TEXT);
       CREATE TABLE IF NOT EXISTS temas(pmcid TEXT, tema TEXT, UNIQUE(pmcid, tema));""")
+    limpiar(db)
 
     def recorrer_tema(tema, q):
         consulta = f"(TITLE:({q}) OR ABSTRACT:({q})) AND OPEN_ACCESS:Y AND IN_EPMC:Y"
@@ -147,6 +167,8 @@ def main():
     def guardar(tema, r):
         pmcid = r.get("pmcid")
         if not pmcid or (tema != "historia" and not fiable_en_humanos(r)):
+            return 0
+        if sin_resultados(r.get("title"), "; ".join(r.get("pubTypeList", {}).get("pubType", []))):
             return 0
         db.execute("INSERT OR IGNORE INTO temas VALUES(?,?)", (pmcid, tema))
         db.commit()
