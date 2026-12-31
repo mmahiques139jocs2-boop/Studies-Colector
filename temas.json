@@ -1,0 +1,17 @@
+{
+ "anatomia_fisiologia": "\"human anatomy\" OR \"exercise physiology\"",
+ "biomecanica": "biomechanics AND (movement OR exercise OR \"resistance training\")",
+ "musculo": "\"skeletal muscle\" AND (exercise OR training OR strength)",
+ "tendon_ligamento": "(tendon OR ligament OR \"connective tissue\") AND (loading OR exercise OR training)",
+ "hueso": "(bone OR skeletal) AND (\"mechanical loading\" OR \"resistance training\")",
+ "control_motor": "(\"motor control\" OR \"motor unit\" OR neuromuscular) AND (strength OR training)",
+ "fuerza_potencia_velocidad": "\"strength training\" OR \"resistance training\" OR \"muscle power\" OR \"sprint training\"",
+ "resistencia": "\"endurance training\" OR \"physical fitness\"",
+ "adaptaciones": "\"training adaptations\" OR (adaptation AND \"resistance exercise\")",
+ "hipertrofia": "\"muscle hypertrophy\"",
+ "fatiga_recuperacion": "(fatigue OR recovery) AND (exercise OR training)",
+ "nutricion_metabolismo": "(nutrition OR protein OR creatine OR metabolism) AND (\"resistance training\" OR athletes)",
+ "medicina_rehabilitacion": "\"sports medicine\" OR (rehabilitation AND \"sports injury\")",
+ "lesiones": "(\"sports injuries\" OR \"musculoskeletal injury\") AND (prevention OR treatment)",
+ "historia": "(history OR historical) AND (\"physical training\" OR weightlifting OR \"strength training\" OR strongman)"
+}

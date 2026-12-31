@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Descarga estudios de acceso abierto de Europe PMC. Solo usa la librería estándar."""
+import argparse, gzip, json, sqlite3, time
+import urllib.error, urllib.parse, urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+API = "https://www.ebi.ac.uk/europepmc/webservices/rest"
+DATOS = Path("datos")
+DISENOS = ("meta-analysis", "systematic review", "randomized controlled trial")
+
+def fiable_en_humanos(r):
+    """Descriptor MeSH 'Humans', diseño fuerte y sin retractar."""
+    mesh = {m.get("descriptorName") for m in r.get("meshHeadingList", {}).get("meshHeading", [])}
+    tipos = {t.lower() for t in r.get("pubTypeList", {}).get("pubType", [])}
+    return "Humans" in mesh and bool(tipos & set(DISENOS)) and "retracted publication" not in tipos
+
+def pedir(url):
+    for intento in range(5):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "recolector-fuerza/1.0"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            if e.code != 429 and e.code < 500:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            pass
+        time.sleep(2 ** intento)
+    raise RuntimeError(f"Sin respuesta: {url}")
+
+def buscar(consulta):
+    cursor = "*"
+    while True:
+        params = urllib.parse.urlencode({
+            "query": consulta, "format": "json", "resultType": "core",
+            "pageSize": 100, "cursorMark": cursor, "sort": "CITED desc"})
+        data = json.loads(pedir(f"{API}/search?{params}"))
+        yield data.get("hitCount", 0), data.get("resultList", {}).get("result", [])
+        siguiente = data.get("nextCursorMark")
+        if not siguiente or siguiente == cursor:
+            return
+        cursor = siguiente
+
+def limpio(e):
+    return " ".join("".join(e.itertext()).split())
+
+def tabla(t):
+    partes = [limpio(e) for e in t if e.tag in ("label", "caption")]
+    partes += [" | ".join(limpio(c) for c in fila if c.tag in ("th", "td")) for fila in t.iter("tr")]
+    partes += [limpio(e) for e in t if e.tag == "table-wrap-foot"]
+    return "\n".join(x for x in partes if x)
+
+def texto_plano(xml):
+    raiz = ET.fromstring(xml)
+    cuerpo = raiz.find(".//body")
+    if cuerpo is None:
+        return ""
+    trozos = []
+    def recorrer(e):
+        if e.tag == "table-wrap":
+            return
+        if e.tag in ("title", "p"):
+            # El texto del párrafo, sin repetir las tablas que contenga
+            copia = ET.fromstring(ET.tostring(e))
+            for padre in list(copia.iter()):
+                for hijo in list(padre):
+                    if hijo.tag == "table-wrap":
+                        padre.remove(hijo)
+            trozos.append(limpio(copia))
+        else:
+            for hijo in e:
+                recorrer(hijo)
+    recorrer(cuerpo)
+    if not any(trozos):
+        return ""
+    trozos += [tabla(t) for t in raiz.iter("table-wrap")]
+    return "\n\n".join(t for t in trozos if t)
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--minutos", type=float, default=60, help="duración de la descarga")
+    ap.add_argument("--tema", help="descargar solo un tema de temas.json")
+    ap.add_argument("--contar", action="store_true", help="solo contar resultados")
+    args = ap.parse_args()
+
+    temas = json.loads(Path(__file__).with_name("temas.json").read_text(encoding="utf-8"))
+    if args.tema:
+        if args.tema not in temas:
+            ap.error("tema desconocido. Opciones: " + ", ".join(temas))
+        temas = {args.tema: temas[args.tema]}
+
+    (DATOS / "textos").mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(DATOS / "estudios.db")
+    db.executescript("""
+      CREATE TABLE IF NOT EXISTS estudios(pmcid TEXT PRIMARY KEY, doi TEXT, titulo TEXT,
+        anio TEXT, revista TEXT, tipo TEXT, licencia TEXT, citas INTEGER, resumen TEXT, archivo TEXT);
+      CREATE TABLE IF NOT EXISTS temas(pmcid TEXT, tema TEXT, UNIQUE(pmcid, tema));""")
+
+    def recorrer_tema(tema, q):
+        consulta = f"(TITLE:({q}) OR ABSTRACT:({q})) AND OPEN_ACCESS:Y AND IN_EPMC:Y"
+        if tema != "historia":
+            diseno = " OR ".join(f'PUB_TYPE:"{d}"' for d in DISENOS)
+            consulta += f' AND ({diseno}) NOT PUB_TYPE:"retracted publication"'
+        for total, resultados in buscar(consulta):
+            if args.contar:
+                print(f"{tema}: {total}")
+                return
+            for r in resultados:
+                yield guardar(tema, r)
+
+    def guardar(tema, r):
+        pmcid = r.get("pmcid")
+        if not pmcid or (tema != "historia" and not fiable_en_humanos(r)):
+            return 0
+        db.execute("INSERT OR IGNORE INTO temas VALUES(?,?)", (pmcid, tema))
+        db.commit()
+        if db.execute("SELECT 1 FROM estudios WHERE pmcid=?", (pmcid,)).fetchone():
+            return 0
+        try:
+            xml = pedir(f"{API}/{pmcid}/fullTextXML")
+            texto = texto_plano(xml) if xml else ""
+        except (ET.ParseError, RuntimeError, urllib.error.HTTPError) as e:
+            print(f"  omitido {pmcid}: {e}")
+            return 0
+        if not texto:
+            return 0
+        archivo = DATOS / "textos" / f"{pmcid}.txt.gz"
+        with gzip.open(archivo, "wt", encoding="utf-8") as f:
+            f.write(texto)
+        db.execute("INSERT INTO estudios VALUES(?,?,?,?,?,?,?,?,?,?)", (
+            pmcid, r.get("doi"), r.get("title"), r.get("pubYear"),
+            r.get("journalInfo", {}).get("journal", {}).get("title"),
+            "; ".join(r.get("pubTypeList", {}).get("pubType", [])),
+            r.get("license"), r.get("citedByCount", 0), r.get("abstractText"),
+            archivo.as_posix()))
+        db.commit()
+        time.sleep(0.2)
+        return 1
+
+    # Un artículo de cada tema por turno, para repartir el tiempo
+    pendientes = {t: recorrer_tema(t, q) for t, q in temas.items()}
+    fin = time.monotonic() + args.minutos * 60
+    nuevos = 0
+    try:
+        while pendientes and (args.contar or time.monotonic() < fin):
+            for tema, pasos in list(pendientes.items()):
+                if not args.contar and time.monotonic() >= fin:
+                    break
+                try:
+                    nuevos += next(pasos)
+                except StopIteration:
+                    del pendientes[tema]
+                except (RuntimeError, urllib.error.HTTPError) as e:
+                    print(f"{tema}: búsqueda interrumpida ({e})")
+                    del pendientes[tema]
+    except KeyboardInterrupt:
+        print("Detenido por el usuario.")
+    if not args.contar:
+        print(f"{nuevos} artículos nuevos")
+
+if __name__ == "__main__":
+    main()
