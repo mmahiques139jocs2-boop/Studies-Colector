@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Descarga estudios de acceso abierto de Europe PMC. Solo usa la librería estándar."""
-import argparse, gzip, json, re, sqlite3, time
+import argparse, gzip, http.client, json, re, sqlite3, time
 import urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -52,7 +52,7 @@ def pedir(url, intentos=5):
             if e.code != 429 and e.code < 500:
                 raise
             motivo = f"HTTP {e.code}"
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        except (OSError, http.client.HTTPException) as e:  # incluye descargas cortadas
             motivo = str(e)
         if intento < intentos - 1:
             time.sleep(2 ** intento)
@@ -202,7 +202,7 @@ def main():
                     nuevos += next(pasos)
                 except StopIteration:
                     del pendientes[tema]
-                except (RuntimeError, urllib.error.HTTPError) as e:
+                except (RuntimeError, ValueError, urllib.error.HTTPError) as e:
                     print(f"{tema}: búsqueda interrumpida ({e})")
                     del pendientes[tema]
     except KeyboardInterrupt:
