@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       minutos:
-        description: "Minutos de descarga (máximo 330)"
+        description: "Minutos de descarga (máximo 2)"
         type: number
         default: 60
 
