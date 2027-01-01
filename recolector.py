@@ -22,6 +22,13 @@ SIN_RESULTADOS = re.compile(
 def sin_resultados(titulo, tipos):
     return bool(SIN_RESULTADOS.search(titulo or "")) or "protocol" in (tipos or "").lower()
 
+def humano_exploratorio(r):
+    """En humanos, sin los diseños del núcleo y sin cartas, editoriales ni retractados."""
+    mesh = {m.get("descriptorName") for m in r.get("meshHeadingList", {}).get("meshHeading", [])}
+    tipos = {t.lower() for t in r.get("pubTypeList", {}).get("pubType", [])}
+    fuera = set(DISENOS) | {"retracted publication", "editorial", "letter", "comment", "news"}
+    return "Humans" in mesh and not tipos & fuera
+
 def limpiar(db):
     """Borra protocolos y erratas descargados en ejecuciones anteriores."""
     fuera = [(p, a) for p, t, tp, a in db.execute("SELECT pmcid, titulo, tipo, archivo FROM estudios")
@@ -133,9 +140,16 @@ def main():
     ap.add_argument("--minutos", type=float, default=60, help="duración de la descarga")
     ap.add_argument("--tema", help="descargar solo un tema de temas.json")
     ap.add_argument("--contar", action="store_true", help="solo contar resultados")
+    ap.add_argument("--nivel", choices=("nucleo", "exploratoria"), default="nucleo")
+    ap.add_argument("--temas", default="temas.json", help="archivo de temas")
+    ap.add_argument("--datos", default="datos", help="carpeta donde guardar")
     args = ap.parse_args()
+    global DATOS
+    DATOS = Path(args.datos)
+    exploratoria = args.nivel == "exploratoria"
+    filtro = humano_exploratorio if exploratoria else fiable_en_humanos
 
-    temas = json.loads(Path(__file__).with_name("temas.json").read_text(encoding="utf-8"))
+    temas = json.loads(Path(__file__).with_name(args.temas).read_text(encoding="utf-8"))
     if args.tema:
         if args.tema not in temas:
             ap.error("tema desconocido. Opciones: " + ", ".join(temas))
@@ -153,6 +167,9 @@ def main():
         consulta = f"(TITLE:({q}) OR ABSTRACT:({q})) AND OPEN_ACCESS:Y AND IN_EPMC:Y"
         if tema == "historia":  # solo el título: en el resumen entra "historia clínica"
             consulta = f"TITLE:({q}) AND OPEN_ACCESS:Y AND IN_EPMC:Y"
+        elif exploratoria:
+            diseno = " OR ".join(f'PUB_TYPE:"{d}"' for d in DISENOS)
+            consulta += f' NOT ({diseno})'  # sin FOCO: cada tema ya acota al ejercicio
         else:
             diseno = " OR ".join(f'PUB_TYPE:"{d}"' for d in DISENOS)
             consulta += f' AND ({diseno}) NOT PUB_TYPE:"retracted publication"'
@@ -166,7 +183,7 @@ def main():
 
     def guardar(tema, r):
         pmcid = r.get("pmcid")
-        if not pmcid or (tema != "historia" and not fiable_en_humanos(r)):
+        if not pmcid or (tema != "historia" and not filtro(r)):
             return 0
         if sin_resultados(r.get("title"), "; ".join(r.get("pubTypeList", {}).get("pubType", []))):
             return 0

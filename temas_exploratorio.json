@@ -1,0 +1,12 @@
+{
+ "biomecanica": "biomechanics AND (squat OR deadlift OR \"bench press\" OR jumping OR sprinting OR lifting OR \"resistance exercise\" OR \"joint loading\")",
+ "anatomia_humana": "\"muscle architecture\" OR \"functional anatomy\" OR \"moment arm\" OR \"fiber type composition\" OR \"tendon morphology\"",
+ "fisiologia": "(\"exercise physiology\" OR \"muscle physiology\" OR \"muscle contraction\") AND (exercise OR training)",
+ "sistema_nervioso": "(\"motor unit\" OR \"motor control\" OR \"neural drive\" OR corticospinal) AND (exercise OR training)",
+ "energia_y_hormonas": "(\"energy metabolism\" OR \"muscle glycogen\" OR mitochondrial OR \"hormonal response\") AND (exercise OR training)",
+ "adaptacion_musculo": "(\"muscle protein synthesis\" OR \"satellite cells\" OR mTOR OR \"muscle adaptation\") AND (exercise OR training)",
+ "adaptacion_tendon_hueso": "(\"tendon adaptation\" OR \"tendon stiffness\" OR \"bone adaptation\" OR \"mechanical loading\") AND (exercise OR training)",
+ "adaptacion_cardiorrespiratoria": "(\"cardiac adaptation\" OR \"maximal oxygen uptake\" OR \"oxygen kinetics\") AND (exercise OR training)",
+ "nutricion": "(\"protein intake\" OR \"amino acids\" OR carbohydrate OR creatine OR \"energy availability\") AND (exercise OR training)",
+ "recuperacion_y_sueno": "(sleep OR \"muscle damage\" OR \"recovery\") AND \"resistance exercise\""
+}
