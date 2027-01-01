@@ -1,0 +1,44 @@
+name: Recolector exploratorio
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutos:
+        description: "Minutos de descarga (máximo 330)"
+        type: number
+        default: 60
+
+jobs:
+  explorar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Recuperar lo descargado antes
+        uses: actions/cache/restore@v6
+        with:
+          path: data/exploratoria
+          key: exploratoria-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            exploratoria-
+      - name: Recolectar
+        env:
+          MINUTOS: ${{ inputs.minutos }}
+        run: |
+          python recolector.py --nivel exploratoria --temas temas_exploratorio.json --datos data/exploratoria --minutos "$(( MINUTOS > 330 ? 330 : MINUTOS ))"
+      - name: Guardar para la próxima vez
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: data/exploratoria
+          key: exploratoria-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: exploratoria
+          path: data/exploratoria
+          retention-days: 14
+          overwrite: true
