@@ -11,6 +11,45 @@ DATOS = Path("data/historia")
 def url(base, **p):
     return base + "?" + urllib.parse.urlencode(p, doseq=True)
 
+def patron(nombre):
+    """Nombre completo: "Arthur Saxon", "Saxon, Arthur" o con una palabra en medio."""
+    partes = nombre.split()
+    nom, ape = re.escape(partes[0]), re.escape(partes[-1])
+    return re.compile(rf"{nom}\W+(\w+\W+)?{ape}|{ape},\s*{nom}", re.I)
+
+def sin_marcas(texto):
+    return re.sub(r"\[\[/?tag\]\]", "", texto)  # loc.gov marca así las palabras buscadas
+
+def es_relevante(ident, titulo, texto, nombres):
+    """Wikipedia y Open Library se aceptan; lo demás debe nombrar a la persona completa."""
+    if ident.startswith(("wiki:", "ol:")):
+        return True
+    claves = [n.split()[-1].lower() for n in nombres] + ["samson's system" for n in nombres if "Zass" in n]
+    if ident.startswith("ia:") and any(c in titulo.lower().replace("’", "'") for c in claves):
+        return True  # libro con el apellido (o "Samson") en el título
+    texto = sin_marcas(texto)
+    return any(patron(n).search(f"{titulo}\n{texto}") for n in nombres)
+
+def limpiar(db):
+    """Quita el ruido guardado en ejecuciones anteriores."""
+    quitados = 0
+    for ident, titulo, archivo in db.execute("SELECT id, titulo, archivo FROM fuentes").fetchall():
+        if not archivo and not ident.startswith("doi:"):
+            continue
+        nombres = [n for n, in db.execute("SELECT nombre FROM menciones WHERE id=?", (ident,))]
+        texto = ""
+        if archivo:
+            with gzip.open(archivo, "rt", encoding="utf-8") as f:
+                texto = f.read()
+        if not es_relevante(ident, titulo, texto, nombres):
+            if archivo:
+                Path(archivo).unlink(missing_ok=True)
+            db.execute("DELETE FROM fuentes WHERE id=?", (ident,))
+            db.execute("DELETE FROM menciones WHERE id=?", (ident,))
+            quitados += 1
+    db.commit()
+    print(f"{quitados} fuentes irrelevantes eliminadas")
+
 def pedir_json(u):
     return json.loads(pedir(u) or b"{}")
 
@@ -80,6 +119,7 @@ def texto_prensa(u, nombre):
         texto = buscar_clave(pedir_json(servicio), "full_text")
     if not isinstance(texto, str):
         return ""
+    texto = sin_marcas(texto)
     apellido = re.escape(nombre.split()[-1])
     trozos, fin = [], 0
     for m in re.finditer(apellido, texto, re.I):
@@ -101,7 +141,7 @@ def articulos(nombre):
     datos = pedir_json(url("https://api.crossref.org/works", rows=100, **{"query.bibliographic": f'"{nombre}"'}))
     for d in datos.get("message", {}).get("items", []):
         titulo = " ".join(d.get("title", []))
-        if nombre.split()[-1].lower() not in titulo.lower():
+        if not patron(nombre).search(titulo):
             continue
         anio = str((d.get("issued", {}).get("date-parts") or [[""]])[0][0])
         autor = ", ".join(a.get("family", "") for a in d.get("author", []))
@@ -132,6 +172,7 @@ def main():
     db.executescript("""
       CREATE TABLE IF NOT EXISTS fuentes(id TEXT PRIMARY KEY, titulo TEXT, autor TEXT, anio TEXT, url TEXT, archivo TEXT);
       CREATE TABLE IF NOT EXISTS menciones(id TEXT, nombre TEXT, UNIQUE(id, nombre));""")
+    limpiar(db)
 
     pendientes = [(n, f(n)) for n in nombres for f in (wikipedia, archivo_ia, prensa, libros, articulos)]
     fin = time.monotonic() + args.minutos * 60
@@ -158,7 +199,7 @@ def main():
             if descargar and not (previa and previa[0]):
                 try:
                     texto = descargar()
-                    if texto:
+                    if texto and es_relevante(ficha[0], ficha[1], texto, [nombre]):
                         ruta = DATOS / "textos" / (hashlib.sha1(ficha[0].encode()).hexdigest()[:16] + ".txt.gz")
                         with gzip.open(ruta, "wt", encoding="utf-8") as f:
                             f.write(texto)
