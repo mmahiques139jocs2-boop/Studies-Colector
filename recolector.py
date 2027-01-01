@@ -27,7 +27,7 @@ def humano_exploratorio(r):
     mesh = {m.get("descriptorName") for m in r.get("meshHeadingList", {}).get("meshHeading", [])}
     tipos = {t.lower() for t in r.get("pubTypeList", {}).get("pubType", [])}
     fuera = set(DISENOS) | {"retracted publication", "editorial", "letter", "comment", "news"}
-    return "Humans" in mesh and not tipos & fuera
+    return "Humans" in mesh and not mesh & {"Mice", "Rats"} and not tipos & fuera
 
 def limpiar(db):
     """Borra protocolos y erratas descargados en ejecuciones anteriores."""
@@ -39,6 +39,11 @@ def limpiar(db):
         db.execute("DELETE FROM temas WHERE pmcid=?", (pmcid,))
     db.commit()
     print(f"{len(fuera)} protocolos o erratas eliminados")
+
+# Para la capa exploratoria: más amplio que FOCO, pero siempre ligado a ejercicio o aparato locomotor
+FOCO_EXPL = ('"skeletal muscle" OR "resistance exercise" OR "resistance training" OR "exercise training" OR '
+             '"physical exercise" OR "muscle strength" OR tendon OR biomechanics OR athletes OR sports OR '
+             '"maximal oxygen uptake" OR "exercise capacity" OR cycling OR running')
 
 def fiable_en_humanos(r):
     """Descriptor MeSH 'Humans', diseño fuerte y sin retractar."""
@@ -169,7 +174,7 @@ def main():
             consulta = f"TITLE:({q}) AND OPEN_ACCESS:Y AND IN_EPMC:Y"
         elif exploratoria:
             diseno = " OR ".join(f'PUB_TYPE:"{d}"' for d in DISENOS)
-            consulta += f' NOT ({diseno})'  # sin FOCO: cada tema ya acota al ejercicio
+            consulta += f' NOT ({diseno}) AND (TITLE:({FOCO_EXPL}) OR ABSTRACT:({FOCO_EXPL}))'
         else:
             diseno = " OR ".join(f'PUB_TYPE:"{d}"' for d in DISENOS)
             consulta += f' AND ({diseno}) NOT PUB_TYPE:"retracted publication"'
