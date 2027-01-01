@@ -21,9 +21,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: data/exploratoria
-          key: exploratoria-${{ github.run_id }}-${{ github.run_attempt }}
+          key: exploratoria2-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            exploratoria-
+            exploratoria2-
       - name: Recolectar
         env:
           MINUTOS: ${{ inputs.minutos }}
@@ -34,7 +34,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: data/exploratoria
-          key: exploratoria-${{ github.run_id }}-${{ github.run_attempt }}
+          key: exploratoria2-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
